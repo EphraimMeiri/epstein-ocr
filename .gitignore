@@ -3,7 +3,8 @@ data/*
 !data/*/
 data/*/*
 !data/*/toc_fix.json
-models/
+models/*
+!models/ctc_lstm_v1_final.pt
 raw/
 out/
 tessdata/
