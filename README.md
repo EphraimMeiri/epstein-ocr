@@ -176,6 +176,9 @@ doubtful cases.
   makes Sefaria addresses for Mishnah and Bavli rows, checks page ranges and order, and checks that each
   row's opening words occur on the page it cites (93%; the misses are abbreviations) →
   `out/edition-data/mevo.index.json`. In the reader every page number links to its page.
+- **Errata** (תיקוני טעויות, pp. 1325–1326): transcribed by hand from the scans into
+  `data/33110/index/errata.tsv` (dittos written out; each "wrong" reading was checked to occur on the page it
+  cites, 71 of 73, the other two by eye) and shown as a table in place of the scrambled Word text.
 - **Reader** (`build.py`): one page per chapter / numbered section; contents panel; modes "מלא" and
   "טיעון" (examples folded to one line: number, source, start of quotation); footnotes as pop-ups and
   listed per printed page; scan panel following the scroll; jump to a printed page (`?p=54`, `#page-54`);

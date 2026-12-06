@@ -230,3 +230,12 @@ ul.parts .pp{color:var(--faint);font:.8rem var(--ui)}
 .ix-pp a:hover{text-decoration:underline}
 .ix-foot{font:.85rem var(--ui);color:var(--muted)}
 
+/* errata */
+.errata table{border-collapse:collapse;width:100%;font-size:.95rem;margin-top:.8rem}
+.errata th{font:600 .8rem/1.4 var(--ui);color:var(--muted);text-align:start;border-bottom:1px solid var(--rule);padding:.3rem .5rem}
+.errata td{padding:.25rem .5rem;border-bottom:1px solid color-mix(in srgb,var(--rule) 45%,transparent);vertical-align:top}
+.errata .er-p{font:.9rem var(--ui);white-space:nowrap;width:3.5rem}
+.errata .er-x,.errata .er-r{min-width:9rem}
+.errata .er-w{font:.85rem/1.5 var(--ui);color:var(--muted);white-space:nowrap}
+.errata .er-x{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+.errata .er-r em{font-style:normal;color:var(--accent)}

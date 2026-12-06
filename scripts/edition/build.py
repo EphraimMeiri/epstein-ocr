@@ -37,7 +37,7 @@ HEAD_META = (f'<meta name="description" content="מהדורות דיגיטליו
 # Pages the OCR could not read in order: say so and send the reader to the scan.
 UNREAD = {}
 # Chapters replaced by data read separately from the scans (index_seg/index_parse): caption -> file in DATA.
-TABLES = {'mevo': {'מפתחות': 'mevo.index.json'}}
+TABLES = {'mevo': {'מפתחות': 'mevo.index.json', 'תיקוני טעויות': ROOT / 'data' / '33110' / 'index' / 'errata.tsv'}}
 PNUM_HTML = re.compile(r"(\d+)(?:\s*[-–—]\s*(\d+))?(\s*הע['׳]\s*\d+)?")
 # Asset version for the URLs, so a changed stylesheet or script is never served stale.
 ASSET_V = __import__('hashlib').md5(b''.join(f.read_bytes() for f in sorted((Path(__file__).parent / 'assets').iterdir()))).hexdigest()[:8]
@@ -303,7 +303,9 @@ class Renderer:
             if e and e['caption'] in UNREAD:
                 body.append(f'<p class="notice x">{UNREAD[e["caption"]]}</p>')
             table = TABLES.get(slug, {}).get(e['caption']) if e else None
-            if table and (DATA / table).exists():
+            if table and str(table).endswith('.tsv') and Path(table).exists():
+                body.append(self.errata_table(Path(table), rest, ctx))
+            elif table and (DATA / table).exists():
                 body.append(self.index_table(json.loads((DATA / table).read_text('utf8')), rest, ctx))
             else:
                 body += [self.unit(u, ctx, e['level'] if e else 1) for u in rest]
@@ -342,13 +344,14 @@ class Renderer:
         return f'<ul class="parts x">{"".join(items)}</ul>' if items else ''
 
     # ------------------------------------------------------------ index (מפתחות)
-    def index_table(self, data, units, ctx):
-        """The printed index, read column by column from the scans, in place of the Word text.
-        Every page number links to that page; Mishnah and Bavli rows also link to Sefaria."""
+    def replace_units(self, units):
+        """Mark a chapter's Word paragraphs as replaced (left out of the text check); return its page ids."""
         pg_ids = {}
         def collect(us):
             for u in us:
                 self.replaced_src.update(u.get('src', []))
+                for l in u.get('lines', []):
+                    self.replaced_src.update(l.get('src', []))
                 for seglist in self.seglists(u):
                     for s in seglist:
                         if s[0] == 'pg' and len(s) > 2:
@@ -356,6 +359,43 @@ class Renderer:
                 if u['type'] == 'example':
                     collect(u['body'])
         collect(units)
+        return pg_ids
+
+    # ------------------------------------------------------------ errata (תיקוני טעויות)
+    def errata_table(self, path, units, ctx):
+        """The errata list, transcribed from the scans (data/<book>/index/errata.tsv), as a table whose
+        page numbers link to the page corrected."""
+        pg_ids = self.replace_units(units)
+        here = self.page_file.get(next(iter(pg_ids.values()), ''), '')
+        rows, seen = [], set()
+        for line in path.read_text('utf8').splitlines():
+            if not line.strip() or line.startswith('#'):
+                continue
+            scan, page, where, wrong, right, note = (line.split('	') + [''] * 6)[:6]
+            p = int(scan) + 506                         # scan p0819 = p. 1325
+            mark = ''
+            if p not in seen and p in pg_ids:
+                seen.add(p); ctx['page'] = str(p)
+                mark = f'<a class="pg" id="{pg_ids[p]}" href="#{pg_ids[p]}" data-p="{p}" title="עמוד {p} בדפוס"></a>'
+            href = self.page_number_file.get(page, '')
+            if href.split('#')[0] == here:
+                href = '#' + href.split('#')[1]
+            num = f'<a href="{href}" title="עמ׳ {page}">{page}</a>' if href else page
+            fix = escape(right) if right else f'<em>{escape(note)}</em>'
+            if right and note:
+                fix += f' <em>{escape(note)}</em>'
+            rows.append(f'<tr><td class="er-p">{mark}{num}</td><td class="er-w">{escape(where)}</td>'
+                        f'<td class="er-x">{escape(wrong)}</td><td class="er-r">{fix}</td></tr>')
+        rest = ''.join(f'<a class="pg" id="{v}" data-p="{k}"></a>' for k, v in sorted(pg_ids.items()) if k not in seen)
+        intro = ('<p class="ix-intro">רשימת התיקונים נקראה מחדש מן הסריקה (בדפוס: „״״ = כנ״ל). '
+                 'מספר העמוד מקשר למקום בספר; בנוסח הספר כאן הטעויות נשארו כפי שנדפסו.</p>')
+        return (f'<div class="errata x">{intro}<table><thead><tr><th>עמוד</th><th>מקום</th><th>נדפס</th>'
+                f'<th>צ״ל</th></tr></thead><tbody>{"".join(rows)}</tbody></table>{rest}</div>')
+
+    def index_table(self, data, units, ctx):
+        """The printed index, read column by column from the scans, in place of the Word text.
+        Every page number links to that page; Mishnah and Bavli rows also link to Sefaria."""
+        pg_ids = self.replace_units(units)
         here = self.page_file.get(next(iter(pg_ids.values()), ''), '')
         def page_link(m):
             n = m[1]
