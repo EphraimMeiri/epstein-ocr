@@ -35,7 +35,10 @@ FAVICON = ("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox
 HEAD_META = (f'<meta name="description" content="מהדורות דיגיטליות של כתבי י״נ אפשטיין לפי הדפוס, עם סריקות העמודים.">'
              f'<link rel="icon" href="{FAVICON}">')
 # Pages the OCR could not read in order: say so and send the reader to the scan.
-UNREAD = {'מפתחות': 'המפתחות נדפסו בטורים, והפענוח שלהם ערבב את הטורים. הטקסט כאן הוא לחיפוש בלבד; לעיון השתמשו בסריקה (כפתור „סריקה״).'}
+UNREAD = {}
+# Chapters replaced by data read separately from the scans (index_seg/index_parse): caption -> file in DATA.
+TABLES = {'mevo': {'מפתחות': 'mevo.index.json'}}
+PNUM_HTML = re.compile(r"(\d+)(?:\s*[-–—]\s*(\d+))?(\s*הע['׳]\s*\d+)?")
 # Asset version for the URLs, so a changed stylesheet or script is never served stale.
 ASSET_V = __import__('hashlib').md5(b''.join(f.read_bytes() for f in sorted((Path(__file__).parent / 'assets').iterdir()))).hexdigest()[:8]
 PDF_URL = 'https://hebrewbooks.org/pdfpager.aspx?req={src}&pgnum={page}'   # the scanned book online
@@ -76,6 +79,7 @@ class Renderer:
         self.search = []            # [file number, element id, printed page, text]
         self.links = 0
         self.file_no = 0
+        self.replaced_src = set()   # Word paragraphs replaced by a table read from the scans
 
     def load_glosses(self):
         found = defaultdict(list)
@@ -298,7 +302,11 @@ class Renderer:
                 rest = page.units
             if e and e['caption'] in UNREAD:
                 body.append(f'<p class="notice x">{UNREAD[e["caption"]]}</p>')
-            body += [self.unit(u, ctx, e['level'] if e else 1) for u in rest]
+            table = TABLES.get(slug, {}).get(e['caption']) if e else None
+            if table and (DATA / table).exists():
+                body.append(self.index_table(json.loads((DATA / table).read_text('utf8')), rest, ctx))
+            else:
+                body += [self.unit(u, ctx, e['level'] if e else 1) for u in rest]
             if e and not any(u['type'] in ('p', 'example', 'lines') for u in rest):
                 body.append(self.children_list(e))     # a part's title page: list its sections
             body.append(self.notes_html(ctx))
@@ -332,6 +340,91 @@ class Renderer:
                 items.append(f'<li class="lvl{x["level"] - entry["level"]}"><a href="{href}">{bidi_caption(x["caption"])}</a>'
                              f' <bdi class="pp" dir="ltr">{pages_label(x)}</bdi></li>')
         return f'<ul class="parts x">{"".join(items)}</ul>' if items else ''
+
+    # ------------------------------------------------------------ index (מפתחות)
+    def index_table(self, data, units, ctx):
+        """The printed index, read column by column from the scans, in place of the Word text.
+        Every page number links to that page; Mishnah and Bavli rows also link to Sefaria."""
+        pg_ids = {}
+        def collect(us):
+            for u in us:
+                self.replaced_src.update(u.get('src', []))
+                for seglist in self.seglists(u):
+                    for s in seglist:
+                        if s[0] == 'pg' and len(s) > 2:
+                            pg_ids.setdefault(int(s[1]), s[2])
+                if u['type'] == 'example':
+                    collect(u['body'])
+        collect(units)
+        here = self.page_file.get(next(iter(pg_ids.values()), ''), '')
+        def page_link(m):
+            n = m[1]
+            lo = int(n)
+            if m[2]:
+                x, y = m[1], m[2]
+                if len(y) < len(x):
+                    y = x[:len(x) - len(y)] + y
+                elif len(x) < len(y):
+                    x = y[:len(y) - len(x)] + x
+                lo = min(int(x), int(y))
+            href = self.page_number_file.get(str(lo))
+            if not href:
+                return escape(m[0])
+            if href.split('#')[0] == here:
+                href = '#' + href.split('#')[1]
+            return f'<a href="{href}" title="עמ׳ {lo}">{escape(m[0])}</a>'
+        def pages_html(s, in_text=False):
+            out, k = [], 0
+            for m in PNUM_HTML.finditer(s):
+                if in_text and re.search(r'[A-Za-z]\.?\s*$', s[:m.start()]):
+                    continue                            # "Syr. 4": not a page of this book
+                out.append(escape(s[k:m.start()])); out.append(page_link(m)); k = m.end()
+            out.append(escape(s[k:]))
+            return ''.join(out)
+        printed_page = lambda scan: scan + 506          # scan p0801 = p. 1307
+        seen_pages = set()
+        def marker(scan):
+            p = printed_page(scan)
+            if p in seen_pages or p not in pg_ids:
+                return ''
+            seen_pages.add(p)
+            ctx['page'] = str(p)
+            return f'<a class="pg" id="{pg_ids[p]}" href="#{pg_ids[p]}" data-p="{p}" title="עמוד {p} בדפוס"></a>'
+        intro = ('<p class="ix-intro">המפתחות נקראו מחדש מן הסריקה, טור אחר טור, ונבדקו מול הדפוס. '
+                 'כל מספר עמוד הוא קישור למקומו בספר; ליד שורות המשנה והבבלי קישור ↗ לספריא '
+                 '(הקו „—״ פירושו: כנ״ל).</p>')
+        nav = ''.join(f'<a href="#ix-{s["letter"]}">{s["letter"]}. {escape(s["title"])}</a>' for s in data['sections'])
+        out = [f'<div class="ix x">{intro}<nav class="ix-nav">{nav}</nav>']
+        for sec in data['sections']:
+            out.append(f'<section id="ix-{sec["letter"]}"><h2>{sec["letter"]}. {escape(sec["title"])}</h2>')
+            groups = sec['groups']
+            if len(groups) > 6:
+                out.append('<p class="ix-jump">' + ' · '.join(
+                    f'<a href="#ix-{sec["letter"]}-{i}">{escape(g["title"])}</a>' for i, g in enumerate(groups) if g['title'])
+                    + '</p>')
+            out.append('<div class="ix-cols">')
+            for i, g in enumerate(groups):
+                rows = []
+                for r in g['rows']:
+                    ref = r.get('ref')
+                    link = ''
+                    if ref and ref.get('sefaria'):
+                        self.links += 1
+                        link = (f' <a class="sefaria" href="https://www.sefaria.org/{ref["sefaria"]}?lang=he" '
+                                f'target="_blank" rel="noopener" title="{escape(ref["sefaria"])} בספריא">↗</a>')
+                    pp = f'<bdi class="ix-pp" dir="ltr">{pages_html(r["printed"])}</bdi>' if r['printed'] else ''
+                    rows.append(f'<li>{marker(r["scan"])}<span class="ix-t">{pages_html(r["text"], True) if not r["printed"] else escape(r["text"])}</span>{link}{pp}</li>')
+                title = f'<h3 id="ix-{sec["letter"]}-{i}">{marker(g["scan"])}{escape(g["title"])}</h3>' if g['title'] else ''
+                out.append(f'<div class="ix-group">{title}<ul>{"".join(rows)}</ul></div>')
+            out.append('</div>')
+            for f in data.get('footnotes', []):
+                if sec['letter'] == 'ח' and f['scan'] != 801:
+                    out.append(f'<p class="ix-foot">{escape(f["text"])}</p>')
+            out.append('</section>')
+        # page markers the rows did not reach (a page of headings only) still need to exist for jumps
+        rest = ''.join(f'<a class="pg" id="{v}" data-p="{k}"></a>' for k, v in sorted(pg_ids.items()) if k not in seen_pages)
+        out.append(rest + '</div>')
+        return ''.join(out)
 
     def title_of(self, page):
         return escape(page.entry['caption']) if page.entry else 'פתח דבר'
@@ -419,7 +512,7 @@ class Renderer:
         got = ''.join(texts)
         src = self.data['source_text']
         n_front = len(self.data['front'])
-        body_expect = ''.join(src[str(i)] for i in range(n_front, len(src)))
+        body_expect = ''.join(src[str(i)] for i in range(n_front, len(src)) if i not in self.replaced_src)
         body_expect = re.sub(r'\s+', '', body_expect)
         got = re.sub(r'\s+', '', got)
         if got != body_expect:

@@ -3,6 +3,7 @@ data/*
 !data/*/
 data/*/*
 !data/*/toc_fix.json
+!data/*/index/
 models/*
 !models/ctc_lstm_v1_final.pt
 raw/
@@ -15,3 +16,4 @@ work/*
 __pycache__/
 *.pyc
 ~$*
+.netlify/

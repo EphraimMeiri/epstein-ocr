@@ -208,3 +208,25 @@ ul.parts{list-style:none;padding:0;font-size:1.05rem}
 ul.parts li{margin:.25rem 0}
 ul.parts li.lvl2{padding-inline-start:1.4rem;font-size:.95rem}
 ul.parts .pp{color:var(--faint);font:.8rem var(--ui)}
+
+/* ---- index (מפתחות): rows read from the scans, in print order */
+.ix-intro{font:.9rem/1.6 var(--ui);color:var(--muted)}
+.ix-nav{display:flex;flex-wrap:wrap;gap:.3rem .9rem;font:.88rem/1.5 var(--ui);margin:.6rem 0 1.2rem;
+  padding:.5rem .7rem;background:var(--accent-soft);border-radius:6px}
+.ix-nav a{text-decoration:none}
+.ix section{margin-top:1.6rem}
+.ix h2{border-bottom:1px solid var(--rule);padding-bottom:.2rem}
+.ix-jump{font:.82rem/1.9 var(--ui);color:var(--faint)}
+.ix-jump a{text-decoration:none;white-space:nowrap}
+.ix-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.6rem 2rem;align-items:start}
+.ix-group{margin-bottom:.6rem;padding-top:.2rem;border-top:1px solid var(--rule)}
+.ix-group h3{font-size:1.02rem;letter-spacing:.12em;margin:.2rem 0 .3rem;color:var(--accent);break-after:avoid}
+.ix-group ul{list-style:none;margin:0;padding:0}
+.ix-group li{display:flex;gap:.4rem;align-items:baseline;font-size:.98rem;line-height:1.65;border-bottom:1px dotted transparent}
+.ix-group li:hover{border-bottom-color:var(--rule)}
+.ix-t{flex:1 1 auto}
+.ix-pp{font:.84rem var(--ui);white-space:nowrap;margin-inline-start:auto}
+.ix-pp a{text-decoration:none}
+.ix-pp a:hover{text-decoration:underline}
+.ix-foot{font:.85rem var(--ui);color:var(--muted)}
+

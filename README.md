@@ -164,6 +164,18 @@ doubtful cases.
   letters under 29 px are small type (apparatus, excursuses, evidence lists — shown small, hidden in
   "טיעון"), and a blank line above body text (≥75 px) ends a paragraph and the running example, or makes a
   short line a sub-heading. Cached in `out/edition-data/mevo.layout.json` (delete it after re-running linesize).
+- **Index** (מפתחות, pp. 1307–1324): the general OCR read its three-column tables straight across, so the
+  index is read again from the scans and replaces the Word text on its page. `index_seg.py` splits each page
+  into full-width bands and table regions, a region into its columns, each line into text and page-number
+  fields, and OCRs every field (`out/edition-data/index/lines.json`). `index_review.py` makes per-page
+  packets (column images + draft); the drafts were proofread against the images into `review/pXXXX/proof.tsv`,
+  and the page numbers were read a second time on their own (`numbers/pXXXX.tsv`); `index_compare.py` lists
+  the rows where the two readings differ (all settled against the scan). The proofread transcriptions, the
+  second reading and `lines.json` are kept in `data/33110/index/`, which `index_parse.py` falls back to. `index_parse.py` puts the rows in
+  reading order (a section title or a blank band across all columns starts a region), fills the "—" dittos,
+  makes Sefaria addresses for Mishnah and Bavli rows, checks page ranges and order, and checks that each
+  row's opening words occur on the page it cites (93%; the misses are abbreviations) →
+  `out/edition-data/mevo.index.json`. In the reader every page number links to its page.
 - **Reader** (`build.py`): one page per chapter / numbered section; contents panel; modes "מלא" and
   "טיעון" (examples folded to one line: number, source, start of quotation); footnotes as pop-ups and
   listed per printed page; scan panel following the scroll; jump to a printed page (`?p=54`, `#page-54`);
