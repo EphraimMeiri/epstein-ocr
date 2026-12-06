@@ -131,6 +131,46 @@ text layer right 549/583 in 69850). 38k lines (Tosefet Rishonim 1–4, 69850 ×3
 69850 2.63% → 0.73% (~700 chars each, indicative). On the Epstein test set it is slightly worse
 (0.56% → 0.62%: missing spaces — pseudo labels don't verify spacing), so the Epstein books keep v1.
 
+### Reading edition with structure — `out/edition/` (`scripts/edition/`)
+
+A browsable edition built from the Word export, so far for מבוא לנוסח המשנה
+(`out/edition/mevo/index.html`; serve the project folder over HTTP to use the scan panel and contents
+panel, e.g. `python -m http.server`, then open `/out/edition/`).
+
+```
+python scripts/edition/linesize.py         # letter height and line gaps from the scans, once (~1 min)
+python scripts/edition/structure.py mevo   # Word → out/edition-data/mevo.structure.json
+python scripts/edition/scans.py mevo       # page images, once (~90 MB, four-grey PNG)
+python scripts/edition/build.py mevo       # → out/edition/mevo/*.html
+```
+
+`out/edition/` is the whole site (landing page, 404, `_headers`; ~106 MB with the scans) and is what gets
+published, at epstein.editions.emeiri.org: `netlify deploy --prod --dir out/edition`. Working files stay
+in `out/edition-data/`. Lost section numbers (". מר זוטרא" between 2. and 4.) are supplied from the
+contents or the neighbours and shown as the edition's; "מסופקים:" in chapter X is a label over the
+doubtful cases.
+
+- **Structure** (`structure.py`): joins paragraphs that are single printed lines (14,768 Word paragraphs →
+  12,470); places the printed contents (`scripts/edition/mevo_contents.txt`, transcribed and corrected
+  against the scan, levels by indentation) on the body headings; then marks numbered examples (the series
+  must count on: א) → ב), 1. → 2.; OCR'd look-alikes d)/δ)/6) for ד)/ו) and lost numbers are accepted when
+  the count requires them; numbered variant notes `ב) lemma] …` are apparatus, not examples), and within
+  examples and sections the source paragraphs (citation : quotation, comment), apparatus and argument.
+  Contents entries with no heading line in the text (run-in terms in X, XIII) are placed at their page
+  and shown in grey; where the body words a heading differently from the contents (or the OCR garbled
+  it), a second tab in the contents file gives the start of the body's heading line.
+- **Layout from the scans** (`linesize.py`): the Word file keeps no type size or spacing, so each Word
+  paragraph is aligned to its printed line (`data/<pdf>/lines.json`, `hyp_v1_final.json`) and measured:
+  letters under 29 px are small type (apparatus, excursuses, evidence lists — shown small, hidden in
+  "טיעון"), and a blank line above body text (≥75 px) ends a paragraph and the running example, or makes a
+  short line a sub-heading. Cached in `out/edition-data/mevo.layout.json` (delete it after re-running linesize).
+- **Reader** (`build.py`): one page per chapter / numbered section; contents panel; modes "מלא" and
+  "טיעון" (examples folded to one line: number, source, start of quotation); footnotes as pop-ups and
+  listed per printed page; scan panel following the scroll; jump to a printed page (`?p=54`, `#page-54`);
+  "לעיל/להלן עמ' N" linked. The build fails unless the text of all pages equals the Word text and every
+  footnote is complete.
+- Glosses from the earlier hand annotation (`scripts/mevo_sections/`) label the examples they belong to.
+
 ## Other works the model should serve
 
 Same author/press/era on hebrewbooks (found via its author/title search):
@@ -203,3 +243,7 @@ Mitigations now built in:
 kraken 7.0.0b6 on Windows also needed: arrow datasets built via the Python API (CLI dropped `path`
 format), a monkeypatch for `im_transforms=None` (bbox datasets otherwise all skipped), and
 `--workers 0` (its resize transform is an unpicklable closure under spawn).
+
+## License
+
+Code and model: MIT. Texts, data and the published edition: CC BY 4.0. See [LICENSE](LICENSE).
