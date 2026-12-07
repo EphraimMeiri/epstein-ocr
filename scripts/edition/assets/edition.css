@@ -239,3 +239,5 @@ ul.parts .pp{color:var(--faint);font:.8rem var(--ui)}
 .errata .er-w{font:.85rem/1.5 var(--ui);color:var(--muted);white-space:nowrap}
 .errata .er-x{color:var(--muted);text-decoration:line-through;text-decoration-color:color-mix(in srgb,var(--accent) 60%,transparent)}
 .errata .er-r em{font-style:normal;color:var(--accent)}
+a.ref{color:inherit;text-decoration:underline dotted color-mix(in srgb,var(--accent) 55%,transparent);text-underline-offset:.2em}
+a.ref:hover{color:var(--accent)}

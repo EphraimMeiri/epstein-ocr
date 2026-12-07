@@ -1,11 +1,12 @@
 """Create tesseract .lstmf training files from line images + .gt.txt
 usage: python -P scripts/make_lstmf.py MANIFEST OUTDIR LISTFILE [scale]"""
 import sys, os, subprocess, unicodedata
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 man, outdir, listfile = sys.argv[1:4]
 scale = float(sys.argv[4]) if len(sys.argv) > 4 else 0.5
-TESS = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+TESS = os.environ.get('TESSERACT') or shutil.which('tesseract') or r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 os.makedirs(outdir, exist_ok=True)
 files = [l.strip() for l in open(man) if l.strip()]
 def run(p):

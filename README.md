@@ -133,8 +133,8 @@ text layer right 549/583 in 69850). 38k lines (Tosefet Rishonim 1–4, 69850 ×3
 
 ### Reading edition with structure — `out/edition/` (`scripts/edition/`)
 
-A browsable edition built from the Word export, so far for מבוא לנוסח המשנה
-(`out/edition/mevo/index.html`; serve the project folder over HTTP to use the scan panel and contents
+A browsable edition built from the Word export, so far for מבוא לנוסח המשנה (`mevo`) and מבואות לספרות
+התנאים (`tannaim`) (`out/edition/<slug>/index.html`; serve the project folder over HTTP to use the scan panel and contents
 panel, e.g. `python -m http.server`, then open `/out/edition/`).
 
 ```
@@ -159,6 +159,17 @@ doubtful cases.
   Contents entries with no heading line in the text (run-in terms in X, XIII) are placed at their page
   and shown in grey; where the body words a heading differently from the contents (or the OCR garbled
   it), a second tab in the contents file gives the start of the body's heading line.
+- **Tannaim** (`BOOKS['tannaim']` in `structure.py`): the Word file is Ben-Yehuda's text with the print's
+  page markers and note numbers (`docx_by.py`), so its paragraphs are real paragraphs: no line joining, its
+  Heading styles are placed by the contents like any heading line, and the scan map comes from
+  `out/37790_mevoot_paged.json`. Contents: `scripts/edition/tannaim_contents.txt` (parts at the top level,
+  from the contents page of each part). The part title pages (pp. 263–268, 495–500) have no page marker, so
+  headings may sit up to 7 pages before their printed page. No type size or blank lines yet (no
+  `line_metrics.json` for 40976); the indexes, abbreviations and errata (pp. 747 ff.) are not in the text.
+- **Citations in the running text** (`refs.inline`): besides the ↗ after a source paragraph's citation,
+  every explicit Mishnah citation (tractate פ"x מ"y) and Bavli citation (tractate + folio and side) in the
+  text links to Sefaria, unless its clause cites the Yerushalmi, Tosefta or a midrash (Mevo 6,897,
+  Tannaim 2,252; a sample of 45 was all correct).
 - **Layout from the scans** (`linesize.py`): the Word file keeps no type size or spacing, so each Word
   paragraph is aligned to its printed line (`data/<pdf>/lines.json`, `hyp_v1_final.json`) and measured:
   letters under 29 px are small type (apparatus, excursuses, evidence lists — shown small, hidden in
@@ -233,27 +244,25 @@ Running the pipeline on a new hebrewbooks scan: download via a real browser (Clo
    separate number pieces, dot leaders removed); a reading is kept if the entry starts at or after the
    previous one; written in reading order FIRST–LAST (shows as printed in RTL).
 
-## Running on this machine (Windows, RTX 5070 Ti Laptop 12 GB) — important
+## GPU memory on Windows — important
 
-Four hard crashes (bugcheck 0x20001 HYPERVISOR_ERROR, identical parameters each time, Memory
-Integrity/HVCI on; drivers 592.01 and 621.14). Cause: CUDA work filling the 12 GB of VRAM — on Windows
-the NVIDIA driver then silently spills into shared system memory instead of raising OOM, and that path
-faults in the hypervisor. The 4th crash (uncapped *inference*) was caught by the logs: dedicated VRAM
-4.7→6.5→8.4→10.5→11.9 GB in 25 s, shared memory starting to climb, then bugcheck; temps/power normal.
+On Windows the NVIDIA driver does not raise an out-of-memory error when CUDA work fills the GPU's
+dedicated memory: it silently spills into shared system memory, and with Memory Integrity (HVCI) on,
+that path can crash the whole machine (bugcheck 0x20001 HYPERVISOR_ERROR). Training and also uncapped
+*inference* have done this.
 
 **Rule: every CUDA process must call `scripts/gpusafe.py: cap_vram()` before allocating.** Recommended
 system-wide guard: NVIDIA Control Panel → Manage 3D settings → *CUDA – Sysmem Fallback Policy* =
 *Prefer No Sysmem Fallback* (turns the spill into an ordinary OOM error for every program).
 
-Mitigations now built in:
+Mitigations built in:
 
 * hard VRAM cap: `cap_vram()` (inference), `--vram_frac 0.5` (custom trainer), `scripts/ketos_capped.py 0.5 …` (kraken);
 * inference batched by total width (`OCR_MAX_COLS`, peak < 1 GB for a whole book);
 * moderate batches (`--max_pixels 22000` ≈ 16 full-width lines ≈ 4–5 GB);
-* fp32 (bf16 autocast was 3.4× slower on this stack);
+* fp32 (bf16 autocast was 3.4× slower);
 * crash-resilient logs: `scripts/sysmon.ps1` → `work/debug/sysmon.csv` (dedicated vs shared GPU memory,
-  temps, clocks, throttle reasons, RAM; WriteThrough), per-step `work/debug/train_steps.log` (fsync),
-  run notes in `work/debug/runs.txt`.
+  temps, clocks, throttle reasons, RAM; WriteThrough), per-step `work/debug/train_steps.log` (fsync).
 
 kraken 7.0.0b6 on Windows also needed: arrow datasets built via the Python API (CLI dropped `path`
 format), a monkeypatch for `im_transforms=None` (bbox datasets otherwise all skipped), and

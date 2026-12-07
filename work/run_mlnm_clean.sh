@@ -2,7 +2,7 @@
 # Clean-up + rebuild of מבוא לנוסח המשנה (33109 + 33110): text, json, docx.  CPU only (CTC positions on CPU).
 # hyp_v1_emph.json -> clean_hyp -> foreign (Tesseract re-read of Latin/Greek) -> clean_hyp -> toc_numbers
 set -e
-cd /d/epteinOcr
+cd "$(dirname "$0")/.."
 OUT=${1:-out/33109-33110_mavo_lenusach_hamishna.docx}
 for b in 33109 33110; do
   python -X utf8 -P scripts/clean_hyp.py data/$b/hyp_v1_emph.json data/$b/hyp_v1_c0.json

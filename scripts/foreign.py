@@ -10,6 +10,7 @@ printer set it; numbers at the edges of the crop are left to our text; brackets 
 edges are ours (logical order). Writes OUT_HYP_foreign_report.json (every replacement / rejection).
 """
 import sys, os, re, json, math, subprocess, tempfile
+import shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from PIL import Image
 
@@ -17,7 +18,7 @@ HEB = re.compile(r'[א-ת]')
 LET = re.compile(r'[A-Za-z\u00c0-\u024f\u0370-\u03ff\u1f00-\u1fff\u0400-\u04ff\u0600-\u06ff]')
 GRK = re.compile(r'[\u0370-\u03ff\u1f00-\u1fff]')
 MARKS = re.compile('[\ue010-\ue013]')
-TESS = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+TESS = os.environ.get('TESSERACT') or shutil.which('tesseract') or r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 TD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'tessdata')
 
 def foreign(w):

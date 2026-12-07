@@ -1,7 +1,7 @@
 """Run a trained CTC model over a manifest (or a glob of line images) -> {line_id: text}
 usage: python -P scripts/ctc_infer.py MODEL.pt OUT.json MANIFEST_or_GLOB
 env: OCR_DEVICE (cpu|cuda, default cpu), OCR_THREADS, OCR_MAX_COLS (batch budget: max_width*count, default 16000),
-     OCR_VRAM_FRAC (default 0.5; see gpusafe.py — uncapped CUDA use has crashed this machine)"""
+     OCR_VRAM_FRAC (default 0.5; see gpusafe.py — uncapped CUDA use can crash Windows)"""
 import sys, os, json, glob
 import numpy as np, torch
 from PIL import Image

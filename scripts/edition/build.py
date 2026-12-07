@@ -41,6 +41,17 @@ TABLES = {'mevo': {'מפתחות': 'mevo.index.json', 'תיקוני טעויות
 PNUM_HTML = re.compile(r"(\d+)(?:\s*[-–—]\s*(\d+))?(\s*הע['׳]\s*\d+)?")
 # Asset version for the URLs, so a changed stylesheet or script is never served stale.
 ASSET_V = __import__('hashlib').md5(b''.join(f.read_bytes() for f in sorted((Path(__file__).parent / 'assets').iterdir()))).hexdigest()[:8]
+# Where each book's text comes from (landing page), and what its front-matter page holds.
+ABOUT = {
+    'mevo': dict(source='הטקסט פוענח (OCR) מסריקות הדפוס שבאתר <a href="https://hebrewbooks.org/33109">HebrewBooks</a> '
+                        '(33109, 33110), במודל זיהוי שאומן במיוחד לאותיות הספר.',
+                 front='שער, הקדמה, רשימת כתבי היד וקיצורים'),
+    'tannaim': dict(source='הטקסט הוא של <a href="https://benyehuda.org/read/37790">פרויקט בן־יהודה</a>; מספרי העמודים '
+                           'וההערות, והמילים המודפסות במרווח, נקבעו לפי סריקות הדפוס שבאתר '
+                           '<a href="https://hebrewbooks.org/40976">HebrewBooks</a>. המפתחות, הקיצורים ותיקוני הטעויות '
+                           'שבסוף הספר (מעמ׳ 747 ואילך) אינם בטקסט זה.',
+                    front='מקור הטקסט'),
+}
 PDF_URL = 'https://hebrewbooks.org/pdfpager.aspx?req={src}&pgnum={page}'   # the scanned book online
 GLOSSES = {'mevo': ['mevo_sections/opening_to_43.json', 'mevo_sections/audit_mevo.json']}
 
@@ -78,6 +89,8 @@ class Renderer:
         self.glosses = self.load_glosses()
         self.search = []            # [file number, element id, printed page, text]
         self.links = 0
+        self.inline_links = 0
+        self.in_cite = False
         self.file_no = 0
         self.replaced_src = set()   # Word paragraphs replaced by a table read from the scans
 
@@ -93,16 +106,22 @@ class Renderer:
 
     # ------------------------------------------------------------ inline text
     def text(self, value, emph):
-        out, pos = [], 0
+        spans = []      # (start, end, html): page cross-references, then citations in the running text
         for m in XREF.finditer(value):
             lead, num = (m[1], m[2]) if m[2] else (m[3], m[4])
             target = self.page_number_file.get(num)
-            if not target:
-                continue
-            start = m.start() + len(lead)
-            out.append(escape(value[pos:start]))
-            out.append(f'<a class="xref" href="{target}">{escape(num)}</a>')
-            pos = start + len(num)
+            if target:
+                start = m.start() + len(lead)
+                spans.append((start, start + len(num), f'<a class="xref" href="{target}">{escape(num)}</a>'))
+        if not self.in_cite:
+            for a, b, address, label in refs.inline(value):
+                if not any(x < b and a < y for x, y, _ in spans):
+                    self.inline_links += 1
+                    spans.append((a, b, f'<a class="ref" href="https://www.sefaria.org/{address}?lang=he" target="_blank" '
+                                        f'rel="noopener" title="{escape(label)} בספריא">{escape(value[a:b])}</a>'))
+        out, pos = [], 0
+        for a, b, html in sorted(spans):
+            out.append(escape(value[pos:a])); out.append(html); pos = b
         out.append(escape(value[pos:]))
         s = ''.join(out)
         return f'<span class="sp">{s}</span>' if emph else s
@@ -128,7 +147,9 @@ class Renderer:
         cls = {'cite': 'cite', 'quote': 'q', 'topic': 'topic', 'enum': 'en'}
         out = []
         for part in parts:
+            self.in_cite = part['r'] == 'cite'      # the citation itself gets the ↗ link after it
             inner = self.segs(part['segs'], ctx)
+            self.in_cite = False
             c = cls.get(part['r'])
             fix = f' data-fix="{escape(part["fix"])}" title="המספר חסר בטקסט; הושלם לפי הסדר"' if part.get('fix') else ''
             out.append(f'<span class="{c}"{fix}>{inner}</span>' if c else inner)
@@ -510,15 +531,16 @@ class Renderer:
             return ''.join(out).replace('<ul></ul>', '')
         n_ex = sum(1 for u in self.walk_units() if u['type'] == 'example')
         body = f'''<h1>{escape(self.data['title'])}</h1>
-<p class="lede">י״נ אפשטיין, ירושלים תש״ח. מהדורה דיגיטלית לפי הדפוס: מספרי העמודים וההערות כבדפוס, והסריקה של כל עמוד לצד הטקסט.</p>
+<p class="lede">י״נ אפשטיין, {escape(self.data['imprint'])}. מהדורה דיגיטלית לפי הדפוס: מספרי העמודים וההערות כבדפוס, והסריקה של כל עמוד לצד הטקסט.</p>
 <div class="legend">
+<p><b>הטקסט.</b> {ABOUT[self.data['slug']]['source']}</p>
 <p><b>מבנה.</b> פרקים וסעיפים לפי התוכן שבדפוס. בתוך כל סעיף מובחנים הטיעון, המקורות המובאים (<span class="cite">ציון:</span> <span class="q">לשון המקור</span>), חילופי הנוסח (<span style="font-size:.9em;color:var(--muted)">באות קטנה</span>), ו־{n_ex} הדוגמאות הממוספרות שבספר.</p>
 <p><b>תצוגה.</b> „מלא״ מציג את כל הטקסט; „טיעון״ מקפל כל דוגמה לשורה אחת (המספר, המקור ותחילת הלשון), ופותחים דוגמה בלחיצה.</p>
 <p><b>הערות.</b> לחיצה על מספר הערה פותחת אותה במקום; ההערות מקובצות גם בסוף כל סעיף לפי עמודי הדפוס.</p>
 <p><b>סריקה.</b> כפתור „סריקה״ מציג את עמוד הדפוס שבתצוגה ומתעדכן בגלילה; לחיצה על מספר עמוד בטקסט מציגה את אותו עמוד.</p>
 </div>
 <form class="jump" style="font:1rem var(--ui)"><label>מעבר לעמוד בדפוס <input name="n" inputmode="numeric" style="width:5rem"></label> <button>מעבר</button> <output></output></form>
-<p><a href="front.html">שער, הקדמה, רשימת כתבי היד וקיצורים</a></p>
+<p><a href="front.html">{ABOUT[self.data['slug']]['front']}</a></p>
 <h2>תוכן</h2><ul class="full">{tree(self.data['contents'])}</ul>'''
         doc = self.chrome(self.data['title'], '', body, extra_class='landing')
         doc = doc.replace('<aside class="scan"', '<aside hidden class="scan-none"')
@@ -591,12 +613,12 @@ def library():
 <ul class="books">{''.join(books)}</ul>
 <h2>על המהדורה</h2>
 <div class="legend">
-<p><b>הטקסט.</b> הטקסט פוענח (OCR) מסריקות הדפוס שבאתר <a href="https://hebrewbooks.org/33109">HebrewBooks</a>, במודל זיהוי שאומן במיוחד לאותיות הספר. מספרי העמודים ומספרי ההערות הם של הדפוס, כך שאפשר לצטט מן המהדורה כמו מן הספר.</p>
+<p><b>הטקסט.</b> „מבוא לנוסח המשנה״ פוענח (OCR) מסריקות הדפוס שבאתר <a href="https://hebrewbooks.org/">HebrewBooks</a>, במודל זיהוי שאומן במיוחד לאותיות הספר; „מבואות לספרות התנאים״ הוא הטקסט של <a href="https://benyehuda.org/">פרויקט בן־יהודה</a>, מותאם לדפוס לפי הסריקות. מספרי העמודים ומספרי ההערות הם של הדפוס, כך שאפשר לצטט מן המהדורה כמו מן הספר.</p>
 <p><b>המבנה.</b> הפרקים והסעיפים נקבעו לפי התוכן שבדפוס. ההבחנה בין הטיעון לבין הדוגמאות, המקורות המובאים וחילופי הנוסח, וכן גודל האות והשורות הריקות שבדפוס, נקבעו בעיבוד ממוחשב, ויש בהם טעויות. מספר שהמהדורה השלימה (כשהמספר שבדפוס לא פוענח) מסומן כהשלמה.</p>
-<p><b>בדיקה.</b> בכל מקום אפשר לפתוח את סריקת העמוד (כפתור „סריקה״) ולהשוות. מראי מקומות למשנה ולבבלי מקושרים לספריא.</p>
+<p><b>בדיקה.</b> בכל מקום אפשר לפתוח את סריקת העמוד (כפתור „סריקה״) ולהשוות. מראי מקומות למשנה ולבבלי מקושרים לספריא (בקו מנוקד בתוך הטקסט, ו־↗ ליד מקור מובא).</p>
 <p><b>קוד ונתונים.</b> הקוד, מודל הזיהוי ותיאור התהליך ב־<a href="{REPO}">GitHub</a>. נשמח לדיווח על טעויות ב־<a href="{REPO}/issues">דף הדיווחים</a>. הטקסט והמבנה ברישיון <a href="https://creativecommons.org/licenses/by/4.0/deed.he">CC BY 4.0</a>.</p>
 </div>
-<p class="english" dir="ltr" lang="en">Digital reading editions of J. N. Epstein's works, following the printed page: page and footnote numbers as in print, the structure of chapters, argument and examples, and the scan of every page beside the text. Text by OCR from the HebrewBooks scans; structure by automatic analysis, which makes mistakes. <a href="{REPO}">Source and corrections on GitHub</a>.</p>
+<p class="english" dir="ltr" lang="en">Digital reading editions of J. N. Epstein's works, following the printed page: page and footnote numbers as in print, the structure of chapters, argument and examples, and the scan of every page beside the text. Text by OCR from the HebrewBooks scans (Mevo le-Nusah ha-Mishnah) or from Project Ben-Yehuda, matched to the print (Mevo'ot le-Sifrut ha-Tannaim); structure by automatic analysis, which makes mistakes. <a href="{REPO}">Source and corrections on GitHub</a>.</p>
 </main></body></html>''', 'utf8')
     (OUT / '404.html').write_text(f'''<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>הדף לא נמצא</title>
@@ -613,7 +635,7 @@ def main(slugs):
         data = json.loads((DATA / f'{slug}.structure.json').read_text('utf8'))
         r = Renderer(data)
         pages = r.build()
-        print(f'{slug}: {len(pages)} pages in out/edition/{slug}/; {r.links} citations linked to Sefaria')
+        print(f'{slug}: {len(pages)} pages in out/edition/{slug}/; {r.links} citations linked to Sefaria, {r.inline_links} more in the running text')
     library()
 
 

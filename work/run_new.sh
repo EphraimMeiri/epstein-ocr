@@ -1,6 +1,6 @@
 #!/bin/bash
 # extract + segment (CPU) then OCR one book at a time on the capped GPU
-cd /d/epteinOcr
+cd "$(dirname "$0")/.."
 for b in "$@"; do
   { time python -P scripts/extract_pages.py $b; } > work/debug/extract_$b.log 2>&1 || { echo "extract $b failed"; continue; }
   { time python -P scripts/segment.py $b; } > work/debug/seg_$b.log 2>&1 || { echo "seg $b failed"; continue; }

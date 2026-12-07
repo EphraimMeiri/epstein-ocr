@@ -37,6 +37,10 @@ BOOKS = {
     'mevo': dict(docx='33109-33110_mavo_lenusach_hamishna.new.docx', title='מבוא לנוסח המשנה',
                  imprint='ירושלים תש״ח, שני כרכים', contents='mevo_contents.txt', body_start=280,
                  scans=['33109', '33110']),
+    # Ben-Yehuda's text (real paragraphs, not printed lines) with the print's page markers and notes.
+    'tannaim': dict(docx='37790_mevoot_latsifrut_hatannaim.new.docx', title='מבואות לספרות התנאים',
+                    imprint='ירושלים–תל אביב תשי״ז', contents='tannaim_contents.txt', body_start=3,
+                    scans=['40976'], reflow=False, page_slack=7, page_breaks='37790_mevoot_paged.json'),
 }
 
 # ---------------------------------------------------------------- Word input
@@ -58,7 +62,23 @@ def load_docx(slug):
         notes = {n.get(W + 'id'): n for n in etree.fromstring(z.read('word/footnotes.xml'))}
     if slug == 'mevo':
         repair_mevo(paras, notes)
+    if slug == 'tannaim':
+        repair_tannaim(paras)
     return paras, notes
+
+
+def repair_tannaim(paras):
+    """Ben-Yehuda conversion leftovers, checked against the scans."""
+    fixes = {'# מבוא למדרשי־הלכה': ('# ', ''),          # a Markdown heading mark (part III title, p. 495)
+             'XIII. סוטה': ('XIII.', 'XII.')}             # chapter XII (p. 394; XIII is קידושין)
+    for p in paras:
+        text = wtext(p)
+        for whole, (old, new) in list(fixes.items()):
+            if text.strip() == whole:
+                t = next(t for t in p.iter(W + 't') if old in (t.text or ''))
+                t.text = t.text.replace(old, new, 1)
+                del fixes[whole]
+    assert not fixes, fixes
 
 
 def repair_mevo(paras, notes):
@@ -288,7 +308,7 @@ def reflow(paras):
     return out
 
 
-def match_headings(paras, entries, page_of):
+def match_headings(paras, entries, page_of, slack=1):
     """Place each contents entry on a paragraph on its printed page (±1).
 
     A heading line may be the caption, a prefix of it (the caption continues on
@@ -310,9 +330,9 @@ def match_headings(paras, entries, page_of):
             pg = page_of[k]
             if pg is not None and pg > e['first'] + 1:
                 break
-            if pg is not None and pg < e['first'] - 1:
+            if pg is not None and pg < e['first'] - slack:
                 continue
-            t = BIDI.sub('', paras[k].text).strip()
+            t = BIDI.sub('', paras[k].text).strip().lstrip('[')   # "[ב. חלוקתה]": the editor's heading
             m = ENUM.match(t) or ROMAN.match(t)
             have = letters(t[m.end():] if m else t)
             if e['line']:
@@ -352,8 +372,9 @@ def match_headings(paras, entries, page_of):
 def heading_end(text, entry):
     """Plain offset where the entry's caption ends inside a paragraph."""
     need = len(letters(entry['title']))
-    m = ENUM.match(text.lstrip()) or ROMAN.match(text.lstrip())
-    k = len(text) - len(text.lstrip()) + (m.end() if m else 0)
+    t0 = text.lstrip().lstrip('[')
+    m = ENUM.match(t0) or ROMAN.match(t0)
+    k = len(text) - len(t0) + (m.end() if m else 0)
     seen = 0
     while k < len(text) and seen < need:
         if letters(text[k]):
@@ -482,6 +503,9 @@ def page_layout(slug, n):
     from the scans (linesize.py). A body-size reading between two small lines is a
     mismatch. Returns (small, gap) as sets of Word paragraph indices."""
     cache = OUT / 'edition-data' / f'{slug}.layout.json'
+    if not all((ROOT / 'data' / pdf / 'line_metrics.json').exists() for pdf in BOOKS[slug]['scans']):
+        print(f'  {slug}: no line metrics (linesize.py): type size and blank lines not used')
+        return set(), set()
     if cache.exists():
         metrics = {int(k): v for k, v in json.loads(cache.read_text()).items()}
     else:
@@ -524,7 +548,10 @@ def build(slug):
             if s[0] == 'pg':
                 page_keys[s[1]] += 1
                 s.append(f'page-{s[1]}' + (f'-{page_keys[s[1]]}' if page_keys[s[1]] > 1 else ''))
-        paras.append(Para([i], segs, wstyle(p, 'p'), i in small))
+        style = wstyle(p, 'p')
+        if style.startswith('Heading') and i >= cfg['body_start']:
+            style = ''      # Ben-Yehuda's heading styles: placed by the contents like any heading line
+        paras.append(Para([i], segs, style, i in small))
         paras[-1].gap = i in gap
 
     # Word text of each paragraph without page-marker runs, for the builder's check.
@@ -533,7 +560,8 @@ def build(slug):
     front, body = paras[:start], paras[start:]
     # Title-page lines inside the body (volume II) keep their Word style and
     # are not joined: reflow() only joins unstyled paragraphs.
-    body = reflow(body)
+    if cfg.get('reflow', True):
+        body = reflow(body)
     # "מסופקים:" run onto the end of the last sure example (chapter X): its own line.
     split_body = []
     for p in body:
@@ -558,7 +586,7 @@ def build(slug):
                     current = int(s[1])
         return pages
     page_of = page_at_start(body)
-    found, missing = match_headings(body, entries, page_of)
+    found, missing = match_headings(body, entries, page_of, cfg.get('page_slack', 1))
 
     # Split headings that run into their first paragraph.
     units = []
@@ -823,7 +851,7 @@ def build(slug):
         segs = [segments(q, skip_label=True) for q in ps]
         note_out[key] = dict(segs=segs, raw=''.join(raw(x) for x in segs))
 
-    scans = scan_map(cfg['scans'])
+    scans = scan_map(cfg['scans'], cfg.get('page_breaks'))
     result = dict(slug=slug, title=cfg['title'], imprint=cfg.get('imprint', ''), contents=entries,
                   front=[dict(src=p.src, style=p.style, segs=p.segs) for p in front],
                   units=out, notes=note_out, scans=scans,
@@ -845,9 +873,13 @@ def build(slug):
     return result
 
 
-def scan_map(sources):
+def scan_map(sources, page_breaks=None):
     """Printed page -> [(scan id, PDF page index)] from the OCR page mapping."""
     pages = {}
+    if page_breaks:     # a text paged against the scans: [{pdf_page, page}, …]
+        for b in json.loads((OUT / page_breaks).read_text('utf8'))['page_breaks']:
+            pages.setdefault(str(b['page']), []).append([sources[0], int(b['pdf_page'])])
+        return pages
     for source in sources:
         data = json.loads(next(OUT.glob(source + '*_ocr.json')).read_text('utf8'))
         for i, row in sorted(data.items(), key=lambda kv: int(kv[0])):

@@ -1,11 +1,12 @@
 """Run tesseract on a manifest of line images -> {line_id: text}
 usage: python -P scripts/run_tesseract.py MANIFEST OUT.json TESSDATA LANG [scale]"""
 import sys, os, json, subprocess, tempfile
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 man, out, tdir, lang = sys.argv[1:5]
 scale = float(sys.argv[5]) if len(sys.argv) > 5 else 1.0
-TESS = r'C:\Program Files\Tesseract-OCR\tesseract.exe'
+TESS = os.environ.get('TESSERACT') or shutil.which('tesseract') or r'C:\Program Files\Tesseract-OCR\tesseract.exe'
 files = [l.strip() for l in open(man) if l.strip()]
 tmp = tempfile.mkdtemp()
 def run(p):

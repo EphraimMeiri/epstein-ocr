@@ -95,6 +95,34 @@ def resolve(text, context=None):
     return mishnah(text) or bavli(text, context)
 
 
+# Inside running text a citation is linked only when the tractate is named, and not when the clause
+# it stands in cites the Yerushalmi, Tosefta or a midrash ("ירוש' שבת פ"א ג ע"ב", "תוס' כלים ב"מ פ"ד").
+OTHER_WORK = re.compile(r"(?:ירוש|תוס|תוספתא|ספרי|ספרא|מכילתא|ת\"כ|מדר\"י|מה\"ג|מ\"ת)")
+
+
+def inline(text):
+    """Every explicit Mishnah or Bavli citation in a stretch of text: [(start, end, address, label)]."""
+    found = []
+    def clause_before(k):
+        before = text[max(0, k - 40):k]
+        return re.split(r'[;(.:\[]', before)[-1]
+    for m in MISHNAH.finditer(text):
+        if OTHER_WORK.search(clause_before(m.start())):
+            continue
+        hit = mishnah(m.group(0))
+        if hit:
+            found.append((m.start(), m.end(), *hit))
+    for m in BAVLI.finditer(text):
+        if not (m['t2'] or m['t']) or OTHER_WORK.search(clause_before(m.start())):
+            continue
+        if any(a <= m.start() < b for a, b, *_ in found):
+            continue
+        hit = bavli(m.group(0))
+        if hit:
+            found.append((m.start(), m.end(), *hit))
+    return sorted(found)
+
+
 if __name__ == '__main__':
     for case, ctx in [('כריתות פ"ג מ"י:', None), ('בבבלי כריתות טז א - ב:', None), ('בבלי מט ב:', 'ברכות'),
                       ('ירוש\' שם, טו ע"ב:', 'יבמות'), ('1. אימא. ברכות פ"ז מ"ג:', None), ('ב"ב פ"ה מ"ח:', None),
